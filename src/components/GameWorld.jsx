@@ -141,6 +141,19 @@ export default function GameWorld({
       if (next !== lane.current) {
         lane.current = next;
         laneKick.current = direction;
+
+        // Speed Overdrive level 2+ triggers thruster shockwave clear in target lane!
+        if (upgrades.speed >= 2) {
+          meteors.current.forEach((meteor, idx) => {
+            const shipZ = PLAYER_Z + playerZOffset.current;
+            if (meteor.z > shipZ - 10 && meteor.z < shipZ + 2 && meteor.lane === next) {
+              sounds.playExplosion();
+              burst(explosionRefs.current, LANES[meteor.lane], meteor.y, meteor.z);
+              resetMeteor(meteor, idx, wave.current);
+              notice.current = 'THRUSTER SHOCKWAVE // OBSTACLE VAPORIZED';
+            }
+          });
+        }
       }
     };
 
@@ -158,7 +171,7 @@ export default function GameWorld({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [phase, isSettingsOpen]);
+  }, [phase, isSettingsOpen, upgrades.speed]);
 
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime;
@@ -307,9 +320,21 @@ export default function GameWorld({
         if (val && respawnsRemaining.current > 0) {
           respawnsRemaining.current -= 1;
           hp.current = 100;
-          invincibleTimer.current = 2.0; 
+          invincibleTimer.current = 2.5; 
           sounds.playAlarm();
-          notice.current = 'NANO-RESPAWN ENGAGED // HULL RESTORED';
+          
+          if (upgrades.respawn >= 2) {
+            // Trigger Shockwave Nova: clear screen and zero heat!
+            meteors.current.forEach((meteor, idx) => {
+              burst(explosionRefs.current, LANES[meteor.lane], meteor.y, meteor.z);
+              resetMeteor(meteor, idx, wave.current);
+            });
+            hideInactiveBossShots(bossShots, bossShotRefs);
+            heat.current = 0; // zero heat immediately!
+            notice.current = 'SHOCKWAVE NOVA // GRID CLEAR & HEAT RESET';
+          } else {
+            notice.current = 'NANO-RESPAWN ENGAGED // HULL RESTORED';
+          }
           return;
         }
         gameOver.current = val;
@@ -327,7 +352,8 @@ export default function GameWorld({
       invincible: invincibleTimer.current > 0,
       fluxActive: fluxTimer.current > 0,
       bossActive: boss.current.active,
-      isSettingsOpen
+      isSettingsOpen,
+      upgrades
     });
     
     updateBoss({
@@ -345,9 +371,21 @@ export default function GameWorld({
         if (val && respawnsRemaining.current > 0) {
           respawnsRemaining.current -= 1;
           hp.current = 100;
-          invincibleTimer.current = 2.0;
+          invincibleTimer.current = 2.5;
           sounds.playAlarm();
-          notice.current = 'NANO-RESPAWN ENGAGED // HULL RESTORED';
+          
+          if (upgrades.respawn >= 2) {
+            // Trigger Shockwave Nova: clear screen and zero heat!
+            meteors.current.forEach((meteor, idx) => {
+              burst(explosionRefs.current, LANES[meteor.lane], meteor.y, meteor.z);
+              resetMeteor(meteor, idx, wave.current);
+            });
+            hideInactiveBossShots(bossShots, bossShotRefs);
+            heat.current = 0; // zero heat immediately!
+            notice.current = 'SHOCKWAVE NOVA // GRID CLEAR & HEAT RESET';
+          } else {
+            notice.current = 'NANO-RESPAWN ENGAGED // HULL RESTORED';
+          }
           return;
         }
         gameOver.current = val;
@@ -393,7 +431,7 @@ export default function GameWorld({
       <StaticSpace starRefs={starRefs} />
       <LaneField />
       <Rocket refObject={shipRef} flameRefs={flameRefs} />
-      <BossSaucer refObject={bossRef} />
+      <BossSaucer refObject={bossRef} stage={stage} />
       {meteors.current.map((meteor, index) => (
         <Meteor
           key={meteor.id}
@@ -541,7 +579,8 @@ function updateMeteors(config) {
     invincible,
     fluxActive,
     bossActive,
-    isSettingsOpen
+    isSettingsOpen,
+    upgrades
   } = config;
 
   meteors.current.forEach((meteor, index) => {
@@ -575,7 +614,9 @@ function updateMeteors(config) {
     lasers.current.forEach((laser) => {
       if (!laser.active) return;
       if (Math.abs(laser.x - LANES[meteor.lane]) < 1.05 && Math.abs(laser.z - meteor.z) < 1.55) {
-        laser.active = false;
+        if (upgrades.guns < 4) {
+          laser.active = false;
+        }
         
         // Combo update
         comboCount.current += 1;
@@ -671,30 +712,70 @@ function updateBoss(config) {
     return;
   }
 
+  // Stage 3+ Sector Bosses dodge player lasers dynamically!
+  if ((stage === 3 || stage >= 4) && state.active) {
+    lasers.current.forEach((laser) => {
+      if (laser.active && Math.abs(laser.z - state.z) < 9 && Math.abs(laser.x - state.x) < 1.9) {
+        // Evasion roll! Slide to another lane
+        const alternativeLanes = [0, 1, 2].filter((l) => LANES[l] !== state.x);
+        state.lane = alternativeLanes[Math.floor(Math.random() * alternativeLanes.length)];
+        state.x = LANES[state.lane];
+        state.moveTimer = 1.3; // brief delay after dodge roll
+        notice.current = 'BOSS VISOR WARNING // TARGET EVADING SCAN';
+      }
+    });
+  }
+
   state.moveTimer -= delta;
   state.shotTimer -= delta;
 
   if (state.moveTimer <= 0) {
     state.lane = Math.floor(Math.random() * LANES.length);
     state.x = LANES[state.lane];
-    state.moveTimer = 1.1 + Math.random() * 0.9;
+    
+    // Scale movement frequency per stage
+    const baseMoveDelay = stage === 1 ? 1.7 : stage === 2 ? 1.2 : 0.8;
+    state.moveTimer = baseMoveDelay + Math.random() * 0.7;
   }
 
+  // BOSS ATTACKS OVERHAUL: Customize attack rates and pattern layouts based on stage!
   if (state.shotTimer <= 0) {
     const hasActiveBomb = bossShots.current.some((shot) => shot.active && shot.type === 'bomb');
     if (hasActiveBomb) {
       state.shotTimer = 0.5;
     } else {
-      const isBomb = Math.random() > 0.55;
-      if (isBomb) {
-        fireBossShot(bossShots.current, state.x, 'bomb');
-        notice.current = 'WARNING // HEAVY GRAVITY BOMB DETECTED';
-      } else {
+      if (stage === 1) {
+        // Chronos-9: simple single lane bullet
         fireBossShot(bossShots.current, state.x, 'bullet');
-        const adjacentLaneIndex = (state.lane + (Math.random() > 0.5 ? 1 : -1) + 3) % 3;
-        fireBossShot(bossShots.current, LANES[adjacentLaneIndex], 'bullet');
-        notice.current = 'WARNING // TARGETING RAPID PLASMAS DETECTED';
+        notice.current = 'WARNING // TARGETING PLASMA DETECTED';
+      } else if (stage === 2) {
+        // Helios-X: bullet spread OR bomb
+        const isBomb = Math.random() > 0.52;
+        if (isBomb) {
+          fireBossShot(bossShots.current, state.x, 'bomb');
+          notice.current = 'WARNING // HEAVY GRAVITY BOMB DETECTED';
+        } else {
+          fireBossShot(bossShots.current, state.x, 'bullet');
+          const adjacent = (state.lane + (Math.random() > 0.5 ? 1 : -1) + 3) % 3;
+          fireBossShot(bossShots.current, LANES[adjacent], 'bullet');
+          notice.current = 'WARNING // RAPID PLASMAS SPREAD DETECTED';
+        }
+      } else {
+        // Nemesis-Prime / Void-Omega: dense tracking bomb OR full triple lane bullet spreads!
+        const isBomb = Math.random() > 0.45;
+        if (isBomb) {
+          // Releases tracked gravity bomb down player's current lane!
+          fireBossShot(bossShots.current, playerX.current, 'bomb');
+          notice.current = 'WARNING // TRACKING GRAVITY ORB RELEASED';
+        } else {
+          // Fires bullets down ALL THREE LANES but offset in depth to allow threading!
+          fireBossShot(bossShots.current, LANES[0], 'bullet');
+          fireBossShot(bossShots.current, LANES[1], 'bullet');
+          fireBossShot(bossShots.current, LANES[2], 'bullet');
+          notice.current = 'WARNING // TRIPLE PLASMA FLUX ENGAGED';
+        }
       }
+      
       const baseRate = stage === 1 ? 1.6 : stage === 2 ? 1.25 : stage === 3 ? 0.95 : 0.75;
       state.shotTimer = Math.max(0.46, baseRate - (Math.random() * 0.22));
     }
@@ -1012,23 +1093,45 @@ function Meteor({ refObject, meteor }) {
   );
 }
 
-function BossSaucer({ refObject }) {
+function BossSaucer({ refObject, stage }) {
+  // Color palette per stage
+  let hullColor = "#0a080f"; // Obsidian
+  let domeColor = "#fcee0a"; // Yellow
+  let ringColor = "#ff0055"; // Pink
+  
+  if (stage === 2) {
+    // Helios-X (Orange core, warm theme)
+    hullColor = "#120a05";
+    domeColor = "#ff5500";
+    ringColor = "#ffaa00";
+  } else if (stage === 3) {
+    // Nemesis-Prime (Purple dark core, cyan trim)
+    hullColor = "#080312";
+    domeColor = "#a300ff";
+    ringColor = "#00f0ff";
+  } else if (stage >= 4) {
+    // Void-Omega (Neon green acid theme)
+    hullColor = "#031205";
+    domeColor = "#00ff55";
+    ringColor = "#ff0055";
+  }
+
   return (
     <group ref={refObject} visible={false} position={[0, 2.5, -34]}>
       {/* Dark Obsidian Disk */}
       <mesh castShadow>
         <cylinderGeometry args={[2.75, 1.55, 0.52, 24]} />
-        <meshStandardMaterial color="#0a080f" emissive="#ff0055" emissiveIntensity={0.85} roughness={0.2} metalness={0.9} />
+        <meshStandardMaterial color={hullColor} emissive={ringColor} emissiveIntensity={0.85} roughness={0.2} metalness={0.9} />
       </mesh>
-      {/* Glowing yellow dome */}
+      {/* Glowing dome */}
       <mesh castShadow position={[0, 0.34, 0]} scale={[1.25, 0.42, 1.25]}>
         <sphereGeometry args={[1, 20, 10]} />
-        <meshStandardMaterial color="#fcee0a" emissive="#fcee0a" emissiveIntensity={1.2} roughness={0.1} />
+        <meshStandardMaterial color={domeColor} emissive={domeColor} emissiveIntensity={1.2} roughness={0.1} />
       </mesh>
       {/* Light ring */}
       <mesh position={[0, -0.34, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[2.1, 0.07, 8, 32]} />
-        <meshBasicMaterial color="#ff0055" transparent opacity={0.85} />
+        <meshBasicMaterial color={ringColor} transparent opacity={0.85} />
       </mesh>
     </group>
   );

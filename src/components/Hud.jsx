@@ -247,7 +247,7 @@ export default function Hud({
             <div className="upgrade-card upgrade-card--cyan" onClick={() => onSelectUpgrade('speed')}>
               <span className="card-index">01 // SHIP AGILITY</span>
               <h3>[ ENGINE OVERDRIVE ]</h3>
-              <p>Increases ship strafing rate (+25%) and baseline speed. Enhances maneuvering against tight bullet spreads.</p>
+              <p>Increases ship strafe speed (+25%). At Level 2+, lane shifts trigger a Thruster Shockwave that vaporizes nearby meteors instantly.</p>
               <div className="card-current-status">CURRENT LEVEL: {upgrades.speed}</div>
               <button className="select-badge-btn select-badge-btn--cyan">INSTALL UPGRADE</button>
             </div>
@@ -256,7 +256,7 @@ export default function Hud({
             <div className="upgrade-card upgrade-card--pink" onClick={() => onSelectUpgrade('guns')}>
               <span className="card-index">02 // THERMAL SYSTEM</span>
               <h3>[ VOLTAGE CHIP ]</h3>
-              <p>Upgrades lasers (Twin at Lv.1, Triple at Lv.3). Scales weapon thermal cooling (+25%). Triple Ray generates heavy heat.</p>
+              <p>Upgrades weapon link (Twin at Lv.1, Triple at Lv.3, cooling +25%). At Level 4+, lasers gain Piercing power to bypass obstacles.</p>
               <div className="card-current-status">CURRENT LEVEL: {upgrades.guns}</div>
               <button className="select-badge-btn select-badge-btn--pink">INSTALL UPGRADE</button>
             </div>
@@ -266,7 +266,7 @@ export default function Hud({
               <div className="upgrade-card upgrade-card--yellow" onClick={() => onSelectUpgrade('respawn')}>
                 <span className="card-index text-yellow">03 // EMERGENCY</span>
                 <h3 className="text-yellow">[ RESPAWN MATRIX ]</h3>
-                <p>Grants +1 Extra Life revive with 2.0s invincibility frames. Warning: Activates 15s gravity flux (dense speed spike).</p>
+                <p>Grants +1 Extra Life. At Level 2+, revives trigger a screen-wide Shockwave Nova that purges grid obstacles and resets heat to 0%.</p>
                 <div className="card-current-status text-yellow">CURRENT STOCK: {upgrades.respawn}</div>
                 <button className="select-badge-btn select-badge-btn--yellow">ACTIVATE CORE</button>
               </div>
@@ -274,7 +274,7 @@ export default function Hud({
               <div className="upgrade-card upgrade-card--locked">
                 <span className="card-index">03 // LOCKED</span>
                 <h3>[ RESPAWN MATRIX ]</h3>
-                <p>Emergency restoration module. Backs up grid link upon reactor collapse. Unlocks after clearing Stage 2.</p>
+                <p>Emergency restoration core. Grants +1 Extra Life. At Level 2+, revives clear the screen. Unlocks after clearing Stage 2.</p>
                 <div className="card-lock-tag">[ STAGE {stageClears}/2 SECURED ]</div>
               </div>
             )}
