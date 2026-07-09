@@ -1,4 +1,4 @@
-# 🌌 CYBER-RAID: COSMIC STORM v2.077
+# 🌌 CYBER-RAID: COSMIC STORM
 
 ```
    _____ __  __ ____  ______ ____         ____   ___     ____ ____   
